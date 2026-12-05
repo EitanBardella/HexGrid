@@ -1,0 +1,31 @@
+# UTF-8
+#
+# Recurso de versión de Windows para HexGrid.exe (se vincula desde HexGrid.spec).
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(1, 2, 0, 0),
+    prodvers=(1, 2, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          '0c0a04b0',
+          [StringStruct('CompanyName', 'Eitan Bardella'),
+           StringStruct('FileDescription', 'HexGrid - Suite de Gestión PDF y Documentos'),
+           StringStruct('FileVersion', '1.2.0.0'),
+           StringStruct('InternalName', 'HexGrid'),
+           StringStruct('LegalCopyright', '© 2026 Eitan Bardella. Todos los derechos reservados.'),
+           StringStruct('OriginalFilename', 'HexGrid.exe'),
+           StringStruct('ProductName', 'HexGrid'),
+           StringStruct('ProductVersion', '1.2.0.0')])
+      ]),
+    VarFileInfo([VarStruct('Translation', [0x0c0a, 1200])])
+  ]
+)
