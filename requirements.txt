@@ -1,0 +1,20 @@
+PySide6
+PyMuPDF
+Pillow
+pywin32
+pdf2docx
+openpyxl
+markdown
+# Fórmulas LaTeX ($...$ y $$...$$) en Markdown → PDF, 100 % local (Python puro, con su fuente matemática)
+ziamath
+ziafont
+latex2mathml
+# OCR PDF (100 % local). Instalar rapidocr-onnxruntime con --no-deps: su dependencia opencv-python (con GUI) choca con la
+# versión headless de abajo, que es la que usa HexGrid.
+rapidocr-onnxruntime
+onnxruntime
+opencv-python-headless
+numpy
+pyclipper
+shapely
+PyYAML

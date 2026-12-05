@@ -1,0 +1,150 @@
+﻿﻿==============================================================
+  HexGrid v1.2.0  -  Guía de instalación y primeros pasos
+==============================================================
+
+¿QUÉ ES HEXGRID?
+----------------
+HexGrid es una suite para trabajar con archivos PDF y documentos:
+unir, dividir, organizar, comprimir, proteger, censurar, firmar,
+convertir Markdown a PDF, armar "recetas" de varios pasos y más
+(20 herramientas en total).
+
+Funciona 100 % de forma local en tu computadora:
+  * No necesita internet.
+  * No usa servidores ni "la nube".
+  * No envía tus documentos ni datos a ningún lado.
+
+Tus archivos originales nunca se modifican: cada resultado se
+guarda aparte, junto al original.
+
+No requiere instalación: se usa directamente desde su carpeta.
+
+
+PASO 1 - DESCOMPRIMIR EL ARCHIVO .ZIP
+-------------------------------------
+Si recibiste HexGrid dentro de un archivo .zip, primero hay que
+extraerlo COMPLETO:
+
+  1. Hacé clic derecho sobre el .zip.
+  2. Elegí "Extraer todo..." y después "Extraer".
+  3. Se crea una carpeta llamada "HexGrid". Abrí esa carpeta.
+
+IMPORTANTE:
+  * No abras HexGrid.exe desde adentro del .zip: no va a funcionar.
+  * No saques HexGrid.exe suelto de su carpeta. Necesita la carpeta
+    "_internal" que está al lado: si falta, el programa no abre.
+    Siempre dejá juntos "HexGrid.exe" y "_internal".
+
+
+PASO 2 - ELEGIR DÓNDE GUARDAR LA CARPETA
+----------------------------------------
+Podés mover la carpeta "HexGrid" a cualquier ubicación de tu PC:
+Documentos, el Escritorio, un disco secundario, un pendrive, o
+"Archivos de programa" (C:\Program Files), si preferís dejarla
+como un programa instalado.
+
+  * Movela siempre ENTERA (con "HexGrid.exe" y "_internal").
+  * HexGrid no necesita permisos de administrador: sus preferencias
+    se guardan aparte, en %APPDATA%\HexGrid\ (ver el Paso 4).
+  * Si más adelante la movés de lugar, el acceso directo del
+    Escritorio deja de funcionar: se vuelve a crear en un clic
+    (ver el Paso 4).
+
+
+PASO 3 - PRIMER INICIO EN WINDOWS (CARTEL "WINDOWS PROTEGIÓ SU PC")
+-------------------------------------------------------------------
+La primera vez que abras HexGrid.exe, Windows puede mostrar un
+cartel azul que dice "Windows protegió su PC" (SmartScreen).
+Es normal: aparece con cualquier programa nuevo que Windows todavía
+no conoce. Para continuar:
+
+  1. Hacé clic en "Más información" (el texto subrayado del cartel).
+  2. Aparece un botón nuevo: hacé clic en "Ejecutar de todas formas".
+
+Eso es todo. Solo se pregunta la primera vez.
+
+
+PASO 4 - VENTANA DE BIENVENIDA: ACCESO DIRECTO Y CARPETA DE RESULTADOS
+---------------------------------------------------------------------
+Al abrirse por primera vez, HexGrid muestra una ventana de
+bienvenida con DOS opciones (las dos son opcionales):
+
+  A) Acceso directo en el Escritorio
+        [ Crear acceso directo en el Escritorio ]
+     Tocá el botón y se crea el ícono "HexGrid" en tu Escritorio
+     (el botón pasa a decir "Acceso directo creado").
+
+  B) Carpeta para guardar resultados
+        [ Elegir carpeta... ]      [ Restablecer ]
+     Si elegís una carpeta, todos los archivos nuevos que genere
+     HexGrid (PDF unidos, comprimidos, firmados, convertidos, etc.)
+     se guardan siempre ahí y los cuadros de "Guardar" se abren en
+     esa carpeta. Si no elegís ninguna, HexGrid guarda cada
+     resultado junto al archivo original (o te pregunta dónde, en
+     las herramientas que lo piden). "Restablecer" vuelve a ese
+     comportamiento. Si la carpeta elegida se borra o deja de
+     estar disponible, HexGrid vuelve solo a guardar junto al
+     original.
+
+Después tocá "Continuar". Esa ventana no vuelve a aparecer.
+
+¿Querés cambiar algo más adelante (por ejemplo, porque moviste la
+carpeta del programa y el acceso directo dejó de funcionar)? Dentro
+de HexGrid abrí "Ayuda / Manual" (abajo a la izquierda, o con la
+tecla F1), elegí "Cómo funciona HexGrid" y, al final de esa página,
+vas a encontrar el mismo botón de acceso directo y el mismo selector
+de carpeta de resultados.
+
+(Si preferís hacer el acceso directo a mano: clic derecho sobre
+"HexGrid.exe" -> "Mostrar más opciones" -> "Enviar a" ->
+"Escritorio (crear acceso directo)".)
+
+DÓNDE SE GUARDAN TUS PREFERENCIAS
+  HexGrid recuerda el tema, el tamaño del texto, la carpeta de
+  resultados, tus plantillas de estilo de Markdown y tus recetas en
+  esta carpeta:
+
+      %APPDATA%\HexGrid\
+
+  Para abrirla: presioná las teclas Windows + R, escribí
+  %APPDATA%\HexGrid y presioná Enter.
+  Si algún día querés empezar de cero, cerrá HexGrid y borrá esa
+  carpeta. Tus documentos no se guardan ahí.
+
+
+NOTA SOBRE MICROSOFT OFFICE
+---------------------------
+La conversión de Word, Excel y PowerPoint a PDF (herramienta
+"Office <-> PDF y Excel", modo "Office -> PDF") necesita tener
+Microsoft Office instalado en la computadora (también puede usar
+LibreOffice si lo tenés). Si no hay ninguno, HexGrid lo avisa sin
+fallar.
+
+TODAS LAS DEMÁS HERRAMIENTAS funcionan de forma independiente, sin
+Office: unir, dividir, organizar, comprimir, proteger, firmar,
+censurar, Markdown a PDF, recetas, y también las conversiones
+PDF -> Word y PDF -> Excel.
+
+
+PRIMEROS PASOS
+--------------
+  1. Elegí una herramienta en la barra lateral izquierda.
+  2. Arrastrá tu archivo a la zona punteada (o hacé clic para
+     elegirlo).
+  3. Ajustá las opciones y tocá el botón principal.
+  4. El resultado se guarda junto al original con un sufijo
+     (por ejemplo "documento_comprimido.pdf"). Si el nombre ya
+     existe, se agrega (1): nunca se pisa nada.
+  5. Con "Seguir editando" podés mandar el resultado a otra
+     herramienta, ya cargado.
+
+Consejo: antes de usar operaciones irreversibles (censura permanente
+o sanitización), conservá una copia de tus originales.
+
+
+INFORMACIÓN LEGAL
+-----------------
+HexGrid v1.0 - (c) 2026 Eitan Bardella. Todos los derechos
+reservados. Uso personal y gratuito. El texto completo de la
+licencia, los términos de uso y la política de privacidad está en
+Ayuda / Manual -> "Licencia, Términos y Privacidad".
