@@ -35,6 +35,7 @@ from core.stamp import (
 )
 from ui import icons
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.elided_label import ElidedLabel
 from ui.widgets.drop_zone import DropZone, pdf_paths_from_mime
 from ui.widgets.page_viewer import PageViewer
@@ -154,7 +155,7 @@ class StampView(BaseView):
         scroll = QScrollArea()
         scroll.setObjectName("optionsScroll")
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(356)
+        fit_width(scroll, 356)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
         holder.setObjectName("optionsHolder")

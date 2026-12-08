@@ -21,6 +21,7 @@ from core.compress import PRESETS, compress_pdf, savings_percent
 from core.pdf_engine import PdfError, format_size, read_info, unique_path
 from ui import icons
 from ui.views.base import BaseView
+from ui.widgets.empty_list import EmptyHintList
 from ui.widgets.drop_zone import DropZone
 from ui.workers import TaskWorker
 from ui.widgets.themed_progress import ThemedProgressBar
@@ -64,7 +65,7 @@ class CompressView(BaseView):
         bar.addWidget(self.clear_btn)
         self.root.addLayout(bar)
 
-        self.files = QListWidget()
+        self.files = EmptyHintList('Todavía no cargaste ningún PDF.\nArrastralos a la zona de arriba o hacé clic en ella para elegirlos.')
         self.files.setObjectName("fileList")
         self.files.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.files.itemSelectionChanged.connect(self._refresh)

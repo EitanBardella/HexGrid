@@ -27,6 +27,7 @@ from core.redact import FILLS, PATTERNS, Mark, find_pattern, find_text, pattern_
 from ui import icons
 from ui.text import plural
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.elided_label import ElidedLabel
 from ui.widgets.drop_zone import DropZone, pdf_paths_from_mime
 from ui.widgets.rect_selector_viewer import RectSelectorViewer
@@ -163,7 +164,7 @@ class RedactView(BaseView):
         scroll = QScrollArea()
         scroll.setObjectName("optionsScroll")
         scroll.setWidgetResizable(True)
-        scroll.setFixedWidth(376)
+        fit_width(scroll, 376)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         holder = QWidget()
         holder.setObjectName("optionsHolder")

@@ -22,6 +22,7 @@ from core import output
 from core.split import expand_pages, parse_ranges
 from ui import icons
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.elided_label import ElidedLabel, WrapLabel
 from ui.widgets.drop_zone import DropZone, pdf_paths_from_mime
 from ui.widgets.rect_selector_viewer import RectSelectorViewer
@@ -134,7 +135,7 @@ class CropView(BaseView):
     def _build_panel(self) -> QFrame:
         panel = QFrame()
         panel.setObjectName("panel")
-        panel.setFixedWidth(310)
+        fit_width(panel, 310)
         lay = QVBoxLayout(panel)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)

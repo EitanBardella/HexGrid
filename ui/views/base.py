@@ -1,11 +1,12 @@
 """Base común de las vistas: encabezado, encadenado de herramientas y contrato de reinicio."""
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ui.widgets.chain_button import ChainButton
 from ui.widgets.file_card import close_file_button
+from ui.widgets.fit_width import lock_text_height
 
 
 class BaseView(QWidget):
@@ -29,6 +30,8 @@ class BaseView(QWidget):
         subtitle_label = QLabel(subtitle)
         subtitle_label.setObjectName("viewSubtitle")
         subtitle_label.setWordWrap(True)
+        title_label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        lock_text_height(title_label)  # mismo alto en todas las herramientas, con o sin flechas en el título
         self.root.addWidget(title_label)
         self.root.addWidget(subtitle_label)
         self.root.addSpacing(6)

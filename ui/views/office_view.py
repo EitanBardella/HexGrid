@@ -36,6 +36,7 @@ from core import output
 from ui import icons
 from ui.text import plural
 from ui.views.base import BaseView
+from ui.widgets.empty_list import EmptyHintList
 from ui.widgets.drop_zone import DropZone
 from ui.widgets.pdf_source import PdfSource
 from ui.workers import TaskWorker
@@ -163,7 +164,7 @@ class OfficeView(BaseView):
         bar.addWidget(self.clear_btn)
         lay.addLayout(bar)
 
-        self.files = QListWidget()
+        self.files = EmptyHintList('Todavía no cargaste documentos.\nArrastralos a la zona de arriba o usá «Agregar archivos».')
         self.files.setObjectName("fileList")
         self.files.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
         self.files.itemSelectionChanged.connect(self._refresh)

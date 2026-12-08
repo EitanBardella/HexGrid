@@ -83,6 +83,21 @@ def readable(fg: str, bg_list: list[str], ratio: float = 4.5) -> str:
     return out
 
 
+def legible(fg: str, bg_list: list[str], ratio: float) -> str:
+    """Como `readable`, pero prueba aclarar y oscurecer y se queda con el cambio más chico que alcanza `ratio`.
+
+    Sirve para fondos de luminosidad media, donde ir siempre hacia el blanco (o el negro) puede no alcanzar nunca.
+    """
+    if all(contrast_ratio(fg, b) >= ratio for b in bg_list):
+        return fg
+    for step in range(1, 21):
+        for target in ("#FFFFFF", "#000000"):
+            out = mix(fg, target, step / 20)
+            if all(contrast_ratio(out, b) >= ratio for b in bg_list):
+                return out
+    return max(("#FFFFFF", "#000000"), key=lambda c: min(contrast_ratio(c, b) for b in bg_list))
+
+
 # ------------------------------------------------------------------ temas
 @dataclass(frozen=True)
 class Theme:
@@ -147,10 +162,12 @@ def _build(name: str, **p: str) -> Theme:
     t["SIDEBAR_NAV"] = readable(t["SIDEBAR_NAV"], [sidebar], 7.0)
     t["ACCENT_PRESSED"] = mix(t["ACCENT"], "#000000", 0.18)
     t["ACCENT_DISABLED"] = mix(t["ACCENT"], bg_main, 0.55)
-    t["ACCENT_DISABLED_TEXT"] = mix(t["ACCENT_TEXT"], bg_main, 0.35)
     t["ACCENT_SOFT_BG"] = mix(bg_card, t["ACCENT"], 0.16 if dark else 0.10)
-    t["DISABLED_TEXT"] = mix(t["TEXT_MUTED"], bg_card, 0.45)
     t["DISABLED_BG"] = mix(t["BG_INPUT"], bg_main, 0.5)
+    # Deshabilitado = atenuado pero legible: contraste mínimo 3,2:1 (el texto normal ronda 7:1, así que se sigue
+    # distinguiendo a simple vista). Antes algunos temas quedaban en ~2,1:1 y no se leía qué opción era.
+    t["DISABLED_TEXT"] = legible(mix(t["TEXT_MUTED"], bg_card, 0.45), [t["DISABLED_BG"], bg_card], 3.2)
+    t["ACCENT_DISABLED_TEXT"] = legible(mix(t["ACCENT_TEXT"], bg_main, 0.35), [t["ACCENT_DISABLED"]], 3.2)
     t["SCROLL"] = mix(t["BORDER"], bg_main, 0.25)
     t["SCROLL_HOVER"] = mix(t["BORDER"], t["TEXT_PRIMARY"], 0.35)
     ok, err = ("#4ADE80", "#FB7185") if dark else ("#15803D", "#BE123C")

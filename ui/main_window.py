@@ -97,6 +97,24 @@ class CurrentPageStack(QStackedWidget):
         return page.sizeHint() if page is not None else super().sizeHint()
 
 
+class LazyViews(dict):
+    """Vistas de herramientas creadas recién la primera vez que se piden (`views[key]`).
+
+    Construir las 20 al arrancar demoraba la apertura varios segundos; ahora sólo se paga la que se abre.
+    `on_create(key, view)` coloca cada vista nueva en la pila y conecta sus señales.
+    """
+
+    def __init__(self, on_create) -> None:
+        super().__init__()
+        self._on_create = on_create
+
+    def __missing__(self, key: str):
+        view = VIEW_CLASSES[key]()
+        self[key] = view
+        self._on_create(key, view)
+        return view
+
+
 class MainWindow(QMainWindow):
     SIDEBAR_BASE_WIDTH = 285  # con 20 herramientas: el nombre de tema más largo («Cyberpunk Street») entra entero
     INITIAL_SIZE = (1480, 1060)
@@ -112,8 +130,7 @@ class MainWindow(QMainWindow):
         self._welcome: WelcomeDialog | None = None
 
         self.stack = CurrentPageStack()
-        self.view_by_key = {key: VIEW_CLASSES[key]() for key, _, _ in TOOLS}
-        self.views = list(self.view_by_key.values())
+        self.view_by_key = LazyViews(self._place_view)
         self.manual = ManualView()
         self.manual.open_tool_requested.connect(self.show_tool)
 
@@ -135,7 +152,7 @@ class MainWindow(QMainWindow):
         side.addLayout(head)
         self.ornament = ThemeOrnament()  # rama de sakura / HUD según el tema (oculto en los demás)
         side.addWidget(self.ornament)
-        side.addSpacing(6)
+        side.addSpacing(12)
 
         # Navegación por categorías, con scroll vertical si la ventana es baja
         nav_holder = QWidget()
@@ -154,10 +171,8 @@ class MainWindow(QMainWindow):
             title.setContentsMargins(6, 0 if s_i == 0 else 4, 0, 0)
             nav.addWidget(title)
             for key, label, icon_name in tools:
-                view = self.view_by_key[key]
                 self.index_by_key[key] = index
-                self.stack.addWidget(view)
-                view.open_in_tool.connect(self.open_in_tool)
+                self.stack.addWidget(QWidget())  # lugar reservado: la vista real se crea al abrirla
                 btn = self._nav_button(label, icon_name)
                 btn.setChecked(index == 0)
                 self.nav_group.addButton(btn, index)
@@ -168,7 +183,8 @@ class MainWindow(QMainWindow):
         # La página del manual es la última de la pila; su botón comparte el grupo (así «des-selecciona» las herramientas)
         self.manual_index = index
         self.stack.addWidget(self.manual)
-        self.nav_group.idClicked.connect(self.stack.setCurrentIndex)
+        self._key_by_index = {i: k for k, i in self.index_by_key.items()}
+        self.nav_group.idClicked.connect(self._on_nav_clicked)
 
         scroll = QScrollArea()
         scroll.setObjectName("sidebarScroll")
@@ -232,6 +248,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.view_scroll, 1)
         self.setCentralWidget(central)
 
+        self.show_tool(TOOLS[0][0])  # sólo la primera herramienta se crea al arrancar
         self._apply_geometry(self._available_geometry(), initial=True)
         QShortcut(QKeySequence("F1"), self, activated=lambda: self.show_manual())
         if theme_manager is not None:
@@ -249,7 +266,33 @@ class MainWindow(QMainWindow):
         return btn
 
     # --------------------------------------------------------------- navegación
+    @property
+    def views(self) -> list:
+        """Vistas ya creadas (las que nunca se abrieron no tienen nada que actualizar ni cerrar)."""
+        return list(self.view_by_key.values())
+
+    def _place_view(self, key: str, view) -> None:
+        index = self.index_by_key[key]
+        placeholder = self.stack.widget(index)
+        current = self.stack.currentIndex()
+        self.stack.blockSignals(True)
+        self.stack.insertWidget(index, view)
+        self.stack.removeWidget(placeholder)
+        self.stack.setCurrentIndex(current)
+        self.stack.blockSignals(False)
+        placeholder.deleteLater()
+        self.stack.updateGeometry()
+        view.open_in_tool.connect(self.open_in_tool)
+
+    def _on_nav_clicked(self, index: int) -> None:
+        key = self._key_by_index.get(index)
+        if key is None:
+            self.stack.setCurrentIndex(index)  # Ayuda / Manual
+        else:
+            self.show_tool(key)
+
     def show_tool(self, key: str) -> None:
+        self.view_by_key[key]  # noqa: B018 - la crea si todavía no existe
         index = self.index_by_key[key]
         self.nav_group.button(index).setChecked(True)
         self.stack.setCurrentIndex(index)
@@ -281,6 +324,20 @@ class MainWindow(QMainWindow):
             self.move(avail.x() + (avail.width() - width) // 2, avail.y() + (avail.height() - height) // 2)
         self._update_compact_sidebar()
 
+    def _equalize_nav_heights(self) -> None:
+        """Todas las filas de la barra lateral con el mismo alto.
+
+        Las que llevan flechas (Imágenes ↔ PDF, Office ↔ PDF, Markdown → PDF) salían más altas: la flecha se dibuja con
+        otra fuente de interlineado mayor. Se toma el alto natural de una fila sin flecha para todas.
+        """
+        buttons = self.nav_group.buttons()
+        for b in buttons:
+            b.setMinimumHeight(0)
+            b.setMaximumHeight(16777215)
+        height = min(b.sizeHint().height() for b in buttons)
+        for b in buttons:
+            b.setFixedHeight(height)
+
     def _update_compact_sidebar(self) -> None:
         """Pantallas de poco alto (< 880 px útiles) o «Texto extra grande»: ítems de la barra lateral más compactos."""
         compact = self._avail.height() < self.COMPACT_BELOW_HEIGHT or self.big_check.isChecked()
@@ -291,11 +348,13 @@ class MainWindow(QMainWindow):
         for w in [self.sidebar, *self.sidebar.findChildren(QWidget)]:
             w.style().unpolish(w)
             w.style().polish(w)
+        QTimer.singleShot(0, self._equalize_nav_heights)
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
         if not getattr(self, "_fitted_once", False):  # primer inicio: que las herramientas entren sin scroll si la pantalla alcanza
             self._fitted_once = True
+            self._equalize_nav_heights()
             QTimer.singleShot(150, self._fit_initial)
         if not self._screen_hooked and self.windowHandle() is not None:  # monitor distinto → se vuelve a adaptar
             self._screen_hooked = True
@@ -343,6 +402,7 @@ class MainWindow(QMainWindow):
             self.theme_manager.set_appearance(big)
             self._update_compact_sidebar()
             QTimer.singleShot(0, self._relayout_views)  # los botones recalculan su ancho con la letra nueva
+            QTimer.singleShot(0, self._equalize_nav_heights)
             QTimer.singleShot(120, lambda: self._fit_window_to_sidebar(grew))  # ya con la letra aplicada, se mide el scroll lateral
 
     def _relayout_views(self) -> None:

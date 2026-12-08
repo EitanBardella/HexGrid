@@ -26,6 +26,7 @@ from core.sign import has_saved_signature, insert_signature, load_saved_signatur
 from core.split import expand_pages, parse_ranges
 from ui import icons
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.elided_label import ElidedLabel
 from ui.widgets.drop_zone import DropZone, pdf_paths_from_mime
 from ui.widgets.page_viewer import PageViewer
@@ -160,7 +161,7 @@ class SignView(BaseView):
     def _build_panel(self) -> QFrame:
         panel = QFrame()
         panel.setObjectName("panel")
-        panel.setFixedWidth(300)
+        fit_width(panel, 300)
         lay = QVBoxLayout(panel)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)

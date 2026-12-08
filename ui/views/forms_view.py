@@ -30,6 +30,7 @@ from core.pdf_engine import PdfError, format_size, info_from_doc, open_pdf, rend
 from ui import icons
 from ui.text import plural
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.color_field import ColorField
 from ui.widgets.drop_zone import DropZone
 from ui.widgets.elided_label import ElidedLabel
@@ -159,7 +160,7 @@ class FormsView(BaseView):
     def _build_panel(self) -> QFrame:
         panel = QFrame()
         panel.setObjectName("panel")
-        panel.setFixedWidth(324)
+        fit_width(panel, 324)
         lay = QVBoxLayout(panel)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)

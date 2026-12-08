@@ -36,6 +36,7 @@ from core.split import expand_pages, parse_ranges
 from ui import icons
 from ui.text import plural
 from ui.views.base import BaseView
+from ui.widgets.fit_width import fit_width
 from ui.widgets.elided_label import ElidedLabel, WrapLabel
 from ui.widgets.drop_zone import DropZone
 from ui.widgets.file_card import FileCard
@@ -45,7 +46,7 @@ from ui.widgets.themed_progress import ThemedProgressBar
 from ui.widgets.no_wheel_combo import NoWheelComboBox
 
 MODE_IMG2PDF, MODE_PDF2IMG = 0, 1
-PAGE_SIZES = [("Ajustar a cada imagen", PAGE_FIT), ("A4 · automático (según orientación)", PAGE_A4_AUTO),
+PAGE_SIZES = [("Ajustar a cada imagen", PAGE_FIT), ("A4 · automático (según la imagen)", PAGE_A4_AUTO),
               ("A4 · vertical", PAGE_A4_PORTRAIT), ("A4 · horizontal", PAGE_A4_LANDSCAPE)]
 MARGINS = [("Sin margen (0 mm)", MARGINS_MM["none"]), ("Pequeño (10 mm)", MARGINS_MM["small"]),
            ("Normal (20 mm)", MARGINS_MM["normal"])]
@@ -152,7 +153,7 @@ class ImgPdfView(BaseView):
 
         panel = QFrame()
         panel.setObjectName("panel")
-        panel.setFixedWidth(290)
+        fit_width(panel, 290)
         lay = QVBoxLayout(panel)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)

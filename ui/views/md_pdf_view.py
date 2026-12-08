@@ -154,9 +154,9 @@ class MdPdfView(BaseView):
         self._tpl_label = label
         self.template_combo = NoWheelComboBox()
         self.template_combo.setMinimumWidth(130)
-        self.template_combo.setMaximumWidth(240)
+        self.template_combo.setMaximumWidth(340)
         self.template_combo.setSizeAdjustPolicy(NoWheelComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.template_combo.setMinimumContentsLength(14)
+        self.template_combo.setMinimumContentsLength(20)
         self.template_combo.activated.connect(self._on_template_chosen)
         self.save_tpl_btn = QPushButton("Guardar como plantilla nueva")
         self.save_tpl_btn.clicked.connect(self._save_template)
@@ -199,7 +199,11 @@ class MdPdfView(BaseView):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
-        self._place_template_bar(self.width() < 900)
+        # Una fila sólo si entra completa con la letra actual (el ancho depende de la escala del texto)
+        row = (self._tpl_label, self.template_combo, self.save_tpl_btn, self.copy_btn, self.share_btn)
+        needed = sum(w.sizeHint().width() for w in row) + self._tpl_bar.horizontalSpacing() * (len(row) - 1)
+        margins = self.root.contentsMargins()
+        self._place_template_bar(self.width() - margins.left() - margins.right() < needed)
 
     def _build_left(self) -> QFrame:
         panel = QFrame()
@@ -370,7 +374,7 @@ class MdPdfView(BaseView):
                     grid.addWidget(widget, r + 1, 0, 1, 2)
                     r += 2
                 elif isinstance(widget, (QComboBox, QDoubleSpinBox)):  # selectores: ancho equilibrado, no estirados
-                    widget.setFixedWidth(210)
+                    widget.setMinimumWidth(210)
                     grid.addWidget(name, r, 0)
                     grid.addWidget(widget, r, 1, Qt.AlignmentFlag.AlignLeft)
                     r += 1
