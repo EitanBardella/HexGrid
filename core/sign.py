@@ -8,9 +8,47 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
+from . import themes
+from .paths import resource_path
 from .pdf_engine import open_pdf
 
 ProgressCallback = Callable[[int, int], None]
+
+SAVED_SIGNATURE_NAME = "saved_signature.png"
+_LEGACY_SIGNATURE = resource_path("assets") / SAVED_SIGNATURE_NAME  # versiones ≤ 1.2.0: dentro de la carpeta del programa
+
+
+def saved_signature_path() -> Path:
+    """Firma predeterminada del usuario: en su carpeta de datos (%APPDATA%\\HexGrid), nunca junto al programa.
+
+    Si existe la firma de una versión anterior (guardada en `assets/`) y todavía no hay una nueva, se copia una vez.
+    """
+    path = themes.config_dir() / SAVED_SIGNATURE_NAME
+    if not path.is_file() and _LEGACY_SIGNATURE.is_file():
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(_LEGACY_SIGNATURE.read_bytes())
+        except OSError:
+            pass
+    return path
+
+
+def has_saved_signature() -> bool:
+    return saved_signature_path().is_file()
+
+
+def load_saved_signature() -> bytes:
+    return saved_signature_path().read_bytes()
+
+
+def save_signature(png: bytes) -> Path:
+    """Guarda `png` como firma predeterminada (escritura atómica). Devuelve la ruta."""
+    path = saved_signature_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(png)
+    tmp.replace(path)
+    return path
 
 
 def _read_image(image: bytes | str | Path) -> bytes:

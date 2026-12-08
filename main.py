@@ -10,8 +10,9 @@ from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import QApplication
 
-from core import themes
+from core import __version__, logs, themes
 from core.paths import resource_path
+from ui.error_reporter import ErrorReporter
 from ui.main_window import MainWindow
 from ui.theme import ThemeManager
 
@@ -343,6 +344,11 @@ def main() -> int:
     global _APP
     app = _APP = QApplication(sys.argv)  # referencia global: QApplication se destruye al final del intérprete, no al salir de main()
     app.setApplicationName("HexGrid")
+    # Registro de errores: el .exe no tiene consola, así que todo error no atrapado queda en %APPDATA%\HexGrid\logs
+    # y se avisa con un diálogo (en la verificación automática sólo se registra).
+    logs.setup(__version__)
+    reporter = ErrorReporter(app)
+    logs.install_excepthooks(None if smoke else reporter.report)
     icon_file = resource_path("assets/app_icon.ico")
     if icon_file.is_file():
         app.setWindowIcon(QIcon(str(icon_file)))

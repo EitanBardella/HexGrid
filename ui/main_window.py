@@ -1,15 +1,21 @@
 """Ventana principal: barra lateral de navegación + pila de vistas + ayuda y temas."""
 from __future__ import annotations
 
+import logging
+import os
+import time
+
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QCheckBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMessageBox,
     QPushButton,
     QScrollArea,
     QStackedWidget,
@@ -17,8 +23,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import themes
-from ui import icons
+from core import __version__, logs, themes
+from ui import icons, workers
 from ui.theme import ThemeManager
 from ui.tools import SECTIONS, TOOLS
 from ui.views.compare_view import CompareView
@@ -204,7 +210,7 @@ class MainWindow(QMainWindow):
         self.nav_group.addButton(self.help_btn, self.manual_index)
         side.addWidget(self.help_btn)
 
-        footer = QLabel("v1.2.0 · Procesamiento 100 % local")
+        footer = QLabel(f"v{__version__} · Procesamiento 100 % local")
         footer.setObjectName("sidebarFooter")
         side.addWidget(footer)
 
@@ -399,7 +405,72 @@ class MainWindow(QMainWindow):
         if action == "manual":
             self.show_manual()
 
+    # ------------------------------------------------------------------ cierre
+    STOP_POLL_MS = 100
+    STOP_DEADLINE_S = 300  # más que el límite de LibreOffice (240 s): sólo se llega acá si algo quedó colgado
+
     def closeEvent(self, event) -> None:
-        for view in self.views:
-            view.shutdown()
+        """Cierre sin congelar la interfaz.
+
+        Sin procesos en curso se cierra al instante. Si hay alguno, se pregunta; al confirmar se pide la cancelación,
+        la ventana desaparece enseguida y la aplicación termina sola cuando los hilos se detienen.
+        """
+        if getattr(self, "_shutdown_done", False):
+            super().closeEvent(event)
+            return
+        running = workers.running_workers()
+        if getattr(self, "_stopping", False):  # ya se está cerrando: se espera a los hilos en segundo plano
+            event.ignore()
+            return
+        if running:
+            event.ignore()
+            answer = QMessageBox.question(
+                self, "Hay un proceso en curso",
+                "Todavía hay un proceso trabajando. Si salís ahora se cancela y su resultado no se guarda.\n\n"
+                "¿Cancelar el proceso y salir?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                self._begin_stop()
+            return
+        self._finish_shutdown()
         super().closeEvent(event)
+
+    def _begin_stop(self) -> None:
+        self._stopping = True
+        logs.get().info("Cierre con %d proceso(s) en curso: se cancelan", len(workers.running_workers()))
+        for view in self.views:
+            view.request_stop()
+        for w in workers.running_workers():
+            w.requestInterruption()
+        QApplication.setQuitOnLastWindowClosed(False)  # la ventana se oculta, pero la app sigue hasta que terminen
+        self.hide()
+        self._stop_deadline = time.monotonic() + self.STOP_DEADLINE_S
+        self._stop_timer = QTimer(self)
+        self._stop_timer.timeout.connect(self._poll_stop)
+        self._stop_timer.start(self.STOP_POLL_MS)
+
+    def _poll_stop(self) -> None:
+        pending = workers.running_workers()
+        if pending and time.monotonic() < self._stop_deadline:
+            for w in pending:  # también los que una vista haya lanzado al recibir la cancelación del anterior
+                w.requestInterruption()
+            return
+        self._stop_timer.stop()
+        if pending:  # un proceso externo (Office/LibreOffice) no respondió: se sale igual, dejando constancia
+            logs.get().error("%d proceso(s) no se detuvieron a tiempo: salida forzada", len(pending))
+            logging.shutdown()
+            os._exit(1)
+        self._finish_shutdown()
+        QApplication.quit()
+
+    def _finish_shutdown(self) -> None:
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
+        for view in self.views:  # ya sin hilos corriendo: cada vista libera sus documentos al instante
+            try:
+                view.shutdown()
+            except Exception:  # noqa: BLE001 - una vista con problemas no debe impedir cerrar las demás
+                logs.get().exception("Error al cerrar la vista %s", type(view).__name__)

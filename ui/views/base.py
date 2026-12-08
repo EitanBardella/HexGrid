@@ -51,6 +51,13 @@ class BaseView(QWidget):
         """Cancela cargas en curso y devuelve la vista a su estado inicial."""
         raise NotImplementedError
 
+    def request_stop(self) -> None:
+        """Pide cancelar lo que esté en curso sin esperar (los procesos con su propio aviso de cancelación lo reciben)."""
+        for name in ("_cancel", "_gen_cancel"):  # threading.Event de OCR, escaneos, reparación, formularios, vista previa
+            event = getattr(self, name, None)
+            if event is not None and hasattr(event, "set"):
+                event.set()
+
     def shutdown(self) -> None:
         """Detiene hilos en curso antes de cerrar la ventana."""
 

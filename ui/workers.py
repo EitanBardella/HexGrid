@@ -3,15 +3,41 @@ from __future__ import annotations
 
 import inspect
 import time
+import weakref
 from collections.abc import Sequence
 
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QImage
 
+from core import logs
 from core.merge import merge_pdfs
 from core.pdf_engine import PdfError, info_from_doc, load_info_and_thumbnail, open_pdf, render_page
 
 THUMB_MAX = 320
+CANCELLED_TEXT = "Proceso cancelado: no se guardó ningún resultado."
+
+# Todos los hilos de trabajo creados (referencias débiles): al cerrar la ventana se sabe cuáles siguen corriendo.
+_LIVE: "weakref.WeakSet[QThread]" = weakref.WeakSet()
+
+
+def _track(worker: QThread) -> None:
+    _LIVE.add(worker)
+
+
+def running_workers() -> list[QThread]:
+    """Hilos de trabajo que todavía están ejecutándose."""
+    alive = []
+    for w in list(_LIVE):
+        try:
+            if w.isRunning():
+                alive.append(w)
+        except RuntimeError:  # el objeto C++ ya se destruyó
+            continue
+    return alive
+
+
+class TaskCancelled(Exception):
+    """Se lanza desde el callback de progreso cuando se pidió interrumpir el hilo (p. ej. al cerrar la app)."""
 
 
 class ThumbnailWorker(QThread):
@@ -22,6 +48,7 @@ class ThumbnailWorker(QThread):
 
     def __init__(self, jobs: Sequence[tuple[int, str]], parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         self._jobs = list(jobs)
 
     def run(self) -> None:
@@ -34,6 +61,7 @@ class ThumbnailWorker(QThread):
                 self.failed.emit(item_id, str(exc))
                 continue
             except Exception as exc:  # noqa: BLE001
+                logs.get().exception("Miniatura de «%s»", path)
                 self.failed.emit(item_id, f"Error inesperado con «{path}»: {exc}")
                 continue
             image = QImage(
@@ -51,6 +79,7 @@ class PageThumbWorker(QThread):
 
     def __init__(self, path: str, max_size: int = 220, parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         self._path = path
         self._max_size = max_size
 
@@ -82,6 +111,7 @@ class TaskWorker(QThread):
 
     def __init__(self, fn, parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         self._fn = fn
         try:  # `fn(progress)` o `fn(progress, on_phase)`
             self._takes_phase = len(inspect.signature(fn).parameters) >= 2
@@ -90,7 +120,13 @@ class TaskWorker(QThread):
         self._last_emit = 0.0
 
     def _throttled_progress(self, done: int, total: int) -> None:
-        """Sólo reenvía a la UI cada PROGRESS_INTERVAL; el primer y el último valor pasan siempre."""
+        """Sólo reenvía a la UI cada PROGRESS_INTERVAL; el primer y el último valor pasan siempre.
+
+        También es el punto de cancelación: si se pidió interrumpir el hilo, corta la operación lanzando
+        TaskCancelled (las funciones de `core/` guardan al final, así que no queda ningún archivo a medias).
+        """
+        if self.isInterruptionRequested():
+            raise TaskCancelled
         now = time.monotonic()
         if done <= 0 or done >= total or now - self._last_emit >= self.PROGRESS_INTERVAL:
             self._last_emit = now
@@ -102,7 +138,13 @@ class TaskWorker(QThread):
                 result = self._fn(self._throttled_progress, self.phase.emit)
             else:
                 result = self._fn(self._throttled_progress)
+        except TaskCancelled:
+            logs.get().info("Tarea cancelada")
+            self.failed.emit(CANCELLED_TEXT)
+            return
         except Exception as exc:  # noqa: BLE001
+            if not isinstance(exc, PdfError):  # los PdfError son mensajes previstos para el usuario
+                logs.get().exception("La tarea falló")
             self.failed.emit(str(exc))
             return
         self.succeeded.emit(result)
@@ -115,13 +157,24 @@ class MergeWorker(QThread):
 
     def __init__(self, paths: Sequence[str], output: str, parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         self._paths = list(paths)
         self._output = output
 
+    def _progress(self, done: int, total: int) -> None:
+        if self.isInterruptionRequested():
+            raise TaskCancelled
+        self.progress.emit(done, total)
+
     def run(self) -> None:
         try:
-            pages = merge_pdfs(self._paths, self._output, progress=self.progress.emit)
+            pages = merge_pdfs(self._paths, self._output, progress=self._progress)
+        except TaskCancelled:
+            self.failed.emit(CANCELLED_TEXT)
+            return
         except Exception as exc:  # noqa: BLE001
+            if not isinstance(exc, PdfError):
+                logs.get().exception("La unión falló")
             self.failed.emit(str(exc))
             return
         self.succeeded.emit(self._output, pages)
@@ -135,6 +188,7 @@ class ImageThumbWorker(QThread):
 
     def __init__(self, jobs: Sequence[tuple[int, str]], parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         self._jobs = list(jobs)
 
     def run(self) -> None:
@@ -154,6 +208,7 @@ class ImageThumbWorker(QThread):
                 qimg = QImage(rgba.tobytes(), rgba.width, rgba.height, rgba.width * 4,
                               QImage.Format.Format_RGBA8888).copy()
             except Exception as exc:  # noqa: BLE001
+                logs.get().warning("Miniatura de imagen «%s»: %s", path, exc)
                 self.failed.emit(item_id, f"No se pudo abrir la imagen «{Path(path).name}»: {exc}")
                 continue
             self.loaded.emit(item_id, qimg, w, h)
@@ -168,6 +223,7 @@ class RecipeWorker(QThread):
 
     def __init__(self, recipe, inputs: Sequence[str], password: str | None = None, parent=None) -> None:
         super().__init__(parent)
+        _track(self)
         import copy
 
         self._recipe = copy.deepcopy(recipe)  # la UI puede seguir editando la original sin afectar la corrida
@@ -184,6 +240,7 @@ class RecipeWorker(QThread):
             self.failed.emit("Receta cancelada: no se guardó ningún resultado.")
             return
         except Exception as exc:  # noqa: BLE001
+            logs.get().exception("La receta falló")
             self.failed.emit(str(exc))
             return
         self.succeeded.emit(results, errors)

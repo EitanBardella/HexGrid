@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from core.pdf_engine import PdfError, format_size, info_from_doc, open_pdf, render_page, unique_path
 from core import output
-from core.sign import insert_signature, prepare_signature_image
+from core.sign import has_saved_signature, insert_signature, load_saved_signature, prepare_signature_image, save_signature
 from core.split import expand_pages, parse_ranges
 from ui import icons
 from ui.views.base import BaseView
@@ -34,7 +34,6 @@ from ui.workers import TaskWorker
 from ui.widgets.themed_progress import ThemedProgressBar
 from ui.widgets.no_wheel_combo import NoWheelComboBox
 
-SAVED_SIGNATURE = icons.ASSETS_DIR / "saved_signature.png"
 VIEW_RES = 1800  # lado mayor (px) con el que se renderiza la página en el visor
 
 SCOPE_CURRENT, SCOPE_ALL, SCOPE_RANGE = 0, 1, 2
@@ -397,13 +396,17 @@ class SignView(BaseView):
 
     def _save_default(self) -> None:
         if self._sig_png:
-            SAVED_SIGNATURE.write_bytes(self._sig_png)
+            try:
+                save_signature(self._sig_png)
+            except OSError as exc:
+                self._set_status(f"No se pudo guardar la firma: {exc}", "error")
+                return
             self._set_status("Firma guardada como predeterminada.", "success")
             self._refresh()
 
     def _use_default(self) -> None:
         try:
-            self._set_signature(SAVED_SIGNATURE.read_bytes())
+            self._set_signature(load_saved_signature())
         except OSError as exc:
             self._set_status(f"No se pudo leer la firma guardada: {exc}", "error")
 
@@ -449,7 +452,7 @@ class SignView(BaseView):
         self.next_btn.setEnabled(idle and loaded and self._doc is not None and self._page < self._doc.page_count - 1)
         self.save_default_btn.setEnabled(self._sig_png is not None)
         self.close_btn.setEnabled(idle and (loaded or self.viewer.has_signature()))
-        self.use_default_btn.setEnabled(SAVED_SIGNATURE.is_file())
+        self.use_default_btn.setEnabled(has_saved_signature())
 
     # --------------------------------------------------------------- exportar
     def _start(self) -> None:
