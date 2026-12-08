@@ -5,6 +5,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 import pymupdf
 
@@ -31,6 +32,17 @@ class Mark:
 class RedactReport:
     marks: int
     pages: int
+    # Limpieza fuera de las páginas (`clean_hidden`): cuántos elementos se quitaron o corrigieron
+    metadata: bool = False  # se borraron metadatos (Info y/o XMP) que tenían contenido
+    bookmarks: int = 0  # marcadores cuyo título contenía texto censurado
+    annotations: int = 0  # notas/comentarios sobre una zona censurada o con texto censurado
+    links: int = 0  # enlaces sobre una zona censurada o con texto censurado en su destino
+    fields: int = 0  # campos de formulario sobre una zona censurada o con texto censurado
+    attachments: int = 0  # archivos adjuntos (su contenido no se puede revisar)
+
+    @property
+    def hidden_total(self) -> int:
+        return int(self.metadata) + self.bookmarks + self.annotations + self.links + self.fields + self.attachments
 
 
 def _to_visible_norm(rect: pymupdf.Rect, page: pymupdf.Page) -> Rect4:
@@ -74,8 +86,15 @@ def redact_pdf(
     fill: str = "black",
     label: str = "",
     progress: ProgressCallback | None = None,
+    clean_hidden: bool = True,
 ) -> RedactReport:
-    """Aplica las censuras y guarda la copia. El contenido eliminado no se puede recuperar de `dst`."""
+    """Aplica las censuras y guarda la copia. El contenido eliminado no se puede recuperar de `dst`.
+
+    Con `clean_hidden` también se limpia lo que vive fuera del contenido de las páginas y podría conservar el dato
+    censurado: metadatos (se borran), marcadores (se tapa el texto censurado en el título), notas, enlaces y campos de
+    formulario (se quitan los que están sobre una zona censurada o contienen el texto) y archivos adjuntos (se quitan
+    todos, porque su contenido no se puede revisar).
+    """
     if not marks:
         raise ValueError("No hay zonas marcadas para censurar.")
     if fill not in FILLS:
@@ -85,6 +104,8 @@ def redact_pdf(
         by_page.setdefault(m.page, []).append(m.rect)
     label = label.strip()
     _pending: list = []
+    areas_by_page: dict[int, list[pymupdf.Rect]] = {}  # índice base 0 → zonas en coordenadas sin rotar
+    terms: dict[str, None] = {}  # texto que había bajo las zonas (para buscarlo fuera de las páginas)
     with open_pdf(src) as doc:
         for i, (number, rects) in enumerate(sorted(by_page.items()), start=1):
             if not 1 <= number <= doc.page_count:
@@ -101,6 +122,12 @@ def redact_pdf(
                                        r.x0 + x1 * r.width, r.y0 + y1 * r.height)
                 # las anotaciones de censura usan coordenadas sin rotar (como search_for / get_text)
                 area = (visible * page.derotation_matrix).normalize()
+                if clean_hidden:
+                    areas_by_page.setdefault(number - 1, []).append(pymupdf.Rect(area))
+                    for line in page.get_textbox(area).splitlines():
+                        line = " ".join(line.split())
+                        if len(line) >= 3:
+                            terms.setdefault(line)
                 if shifted:
                     area = pymupdf.Rect(area.x0 + offset.x, area.y0 + offset.y, area.x1 + offset.x, area.y1 + offset.y)
                 kwargs = {}
@@ -126,9 +153,95 @@ def redact_pdf(
                 page.set_cropbox(original_cropbox)
             if progress:
                 progress(i, len(by_page))
+        hidden = _clean_outside_pages(doc, areas_by_page, list(terms)) if clean_hidden else {}
         # garbage=4: descarta los objetos huérfanos que aún contuvieran el contenido original
         doc.save(str(dst), garbage=4, deflate=True, clean=True)
-    return RedactReport(len(marks), len(by_page))
+    return RedactReport(len(marks), len(by_page), **hidden)
+
+
+# ----------------------------------------------------------- limpieza fuera del contenido de las páginas
+REDACTED_TITLE = "[censurado]"
+
+
+def _terms_regex(terms: Sequence[str]) -> re.Pattern | None:
+    """Expresión que encuentra cualquiera de los textos censurados (sin distinguir mayúsculas ni espacios extra)."""
+    parts = sorted({t for t in terms if t}, key=len, reverse=True)
+    if not parts:
+        return None
+    return re.compile("|".join(r"\s+".join(map(re.escape, t.split())) for t in parts), re.IGNORECASE)
+
+
+def _mentions(regex: re.Pattern | None, *values) -> bool:
+    """¿Alguno de `values` contiene un texto censurado? También en direcciones codificadas (juan.perez%40…,
+    Juan%20Perez, juan_perez): se prueba con la forma decodificada y con los separadores como espacios."""
+    if regex is None:
+        return False
+    for v in values:
+        if not isinstance(v, str) or not v:
+            continue
+        plain = unquote(v)
+        if any(regex.search(c) for c in (v, plain, re.sub(r"[._+\-]+", " ", plain))):
+            return True
+    return False
+
+
+def _touches(rect, areas: Sequence[pymupdf.Rect]) -> bool:
+    r = pymupdf.Rect(rect)
+    return not r.is_empty and any(r.intersects(a) for a in areas)
+
+
+def _clean_outside_pages(doc: pymupdf.Document, areas_by_page: dict[int, list[pymupdf.Rect]],
+                         terms: Sequence[str]) -> dict:
+    """Quita o corrige lo que, fuera del contenido de las páginas, podría conservar el dato censurado."""
+    regex = _terms_regex(terms)
+    # 1) Metadatos: se borran completos (pueden repetir el dato en el título, el asunto o las palabras clave)
+    had_meta = any((doc.metadata or {}).get(k) for k in ("title", "author", "subject", "keywords", "creator", "producer"))
+    try:
+        had_xmp = bool(doc.get_xml_metadata())
+    except Exception:  # noqa: BLE001
+        had_xmp = False
+    doc.set_metadata({})
+    doc.del_xml_metadata()
+
+    # 2) Marcadores: se conservan, pero el texto censurado del título se reemplaza
+    bookmarks = 0
+    if regex is not None:
+        toc = doc.get_toc(simple=False)
+        changed = False
+        for entry in toc:
+            if regex.search(entry[1]):
+                entry[1] = regex.sub(REDACTED_TITLE, entry[1])
+                bookmarks += 1
+                changed = True
+        if changed:
+            doc.set_toc(toc)
+
+    # 3) Notas, enlaces y campos de formulario: fuera si tocan una zona censurada o contienen el texto
+    annotations = links = fields = 0
+    for page in doc:
+        areas = areas_by_page.get(page.number, [])
+        for annot in list(page.annots() or []):
+            info = annot.info or {}
+            if _touches(annot.rect, areas) or _mentions(regex, info.get("content"), info.get("title"), info.get("subject")):
+                page.delete_annot(annot)
+                annotations += 1
+        for link in page.get_links():
+            if _touches(link.get("from"), areas) or _mentions(regex, link.get("uri"), link.get("file")):
+                page.delete_link(link)
+                links += 1
+        for widget in list(page.widgets() or []):
+            if _touches(widget.rect, areas) or _mentions(regex, str(widget.field_value or ""),
+                                                          widget.field_label, widget.field_name):
+                page.delete_widget(widget)
+                fields += 1
+
+    # 4) Adjuntos: su contenido no se puede revisar, así que se quitan todos
+    attachments = 0
+    for name in list(doc.embfile_names()):
+        doc.embfile_del(name)
+        attachments += 1
+    return {"metadata": had_meta or had_xmp, "bookmarks": bookmarks, "annotations": annotations,
+            "links": links, "fields": fields, "attachments": attachments}
 
 
 # ----------------------------------------------------------- detección automática (expresiones regulares)

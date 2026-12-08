@@ -387,7 +387,8 @@ TOOL_DOCS: dict[str, dict] = {
                   "Elegí el color de relleno y, si querés, un texto sobre la caja.",
                   "Revisá la lista de marcas y presioná \"Censurar y guardar\"."],
         "tips": ["La censura es irreversible en el archivo nuevo; el original no se toca.",
-                 "No elimina los metadatos: usá Sanitizar para eso.",
+                 "Con \"Limpiar también fuera de las páginas\" (activada por defecto) el dato tampoco queda en metadatos, "
+                 "marcadores, notas, enlaces, formularios ni adjuntos.",
                  "Si el PDF es un escaneo no hay texto para buscar: marcá las zonas a mano."],
         "shortcuts": [("Supr", "Borrar la marca seleccionada"), ("Enter", "Buscar y marcar (en el cuadro de búsqueda)")],
         "scene": _scene_redact,

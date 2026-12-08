@@ -239,11 +239,18 @@ class RedactView(BaseView):
         self.label_edit = QLineEdit()
         self.label_edit.setPlaceholderText("ej. [CENSURADO]")
         lay.addWidget(self.label_edit)
+        self.hidden_check = QCheckBox("Limpiar también fuera de las páginas")
+        self.hidden_check.setChecked(True)
+        self.hidden_check.setToolTip(
+            "Borra los metadatos y los archivos adjuntos, tapa el texto censurado en los marcadores y quita las notas, "
+            "enlaces y campos de formulario que estén sobre una zona censurada o que contengan ese texto.")
+        lay.addWidget(self.hidden_check)
         col.addWidget(look_box)
 
         warn = QLabel("⚠ La censura es irreversible en el archivo nuevo: el texto, las imágenes y los gráficos "
                       "bajo cada caja se eliminan de verdad. Tu original no se modifica. "
-                      "Los metadatos no se tocan (usá Sanitizar).")
+                      "Con «Limpiar también fuera de las páginas», el dato tampoco queda en metadatos, marcadores, "
+                      "notas, enlaces, formularios ni adjuntos.")
         warn.setObjectName("warning")
         warn.setWordWrap(True)
         col.addWidget(warn)
@@ -302,6 +309,7 @@ class RedactView(BaseView):
         self.case_check.setChecked(False)
         self.fill_combo.setCurrentIndex(0)
         self.label_edit.clear()
+        self.hidden_check.setChecked(True)
         self._set_status("")
         self.open_btn.setVisible(False)
         self.set_chain_path(None)
@@ -462,7 +470,7 @@ class RedactView(BaseView):
         self.close_btn.setEnabled(self._task is None and loaded)
         self.prev_btn.setEnabled(not busy and loaded and self._page > 0)
         self.next_btn.setEnabled(not busy and loaded and self._doc is not None and self._page < self._doc.page_count - 1)
-        for w in (self.fill_combo, self.label_edit, self.case_check):
+        for w in (self.fill_combo, self.label_edit, self.case_check, self.hidden_check):
             w.setEnabled(not busy and loaded)
 
     # ------------------------------------------------------------- exportar
@@ -471,11 +479,12 @@ class RedactView(BaseView):
             return
         marks = [Mark(page, rect) for page, rects in sorted(self._marks.items()) for rect in rects]
         src, fill, label = self._path, self.fill_combo.currentData(), self.label_edit.text()
+        clean_hidden = self.hidden_check.isChecked()
         dst = unique_path(output.beside(src, f"{Path(src).stem}_censurado.pdf"))
         self._open_dir = str(dst.parent)
 
         def job(progress):
-            return str(dst), redact_pdf(src, dst, marks, fill, label, progress)
+            return str(dst), redact_pdf(src, dst, marks, fill, label, progress, clean_hidden=clean_hidden)
 
         self.open_btn.setVisible(False)
         self.set_chain_path(None)
@@ -494,8 +503,8 @@ class RedactView(BaseView):
     def _on_done(self, result) -> None:
         out, report = result
         self._set_status(f"✔ «{Path(out).name}»: {plural(report.marks, 'zona censurada', 'zonas censuradas')} en "
-                         f"{plural(report.pages, 'página', 'páginas')}. Es irreversible en este archivo; "
-                         "tu original no se modificó.", "success")
+                         f"{plural(report.pages, 'página', 'páginas')}.{_hidden_summary(report)} Es irreversible en "
+                         "este archivo; tu original no se modificó.", "success")
         self.open_btn.setVisible(True)
         self.set_chain_path(out)
 
@@ -517,3 +526,17 @@ class RedactView(BaseView):
             if w is not None:
                 w.wait(30000)
         self._close_doc()
+
+
+def _hidden_summary(report) -> str:
+    """« También se limpió: metadatos, 2 marcadores y 1 adjunto.» (vacío si no hubo nada que limpiar)."""
+    parts = ["metadatos"] if report.metadata else []
+    for n, one, many in ((report.bookmarks, "marcador", "marcadores"), (report.annotations, "nota", "notas"),
+                         (report.links, "enlace", "enlaces"), (report.fields, "campo de formulario", "campos de formulario"),
+                         (report.attachments, "adjunto", "adjuntos")):
+        if n:
+            parts.append(plural(n, one, many))
+    if not parts:
+        return ""
+    joined = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " y " + parts[-1]
+    return f" También se limpió: {joined}."
